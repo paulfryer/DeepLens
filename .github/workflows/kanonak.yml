@@ -1,0 +1,48 @@
+# Kanonak — generated for the trusted workload github.com/paulfryer/paulfryer/DeepLens
+#
+# No secret is stored. The job asks GitHub for a short-lived identity token and kan
+# trades it for a Kanonak session, just-in-time, then discards it.
+name: kanonak
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # the ONLY permission Kanonak needs — it is what lets the job prove who it is
+  contents: read
+
+jobs:
+  kanonak:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kan
+        run: curl -fsSL https://dl.kanonak.io/install.sh | sh
+
+      - name: Pull Kanonak packages
+        # `kan pull` takes a package COORDINATE — publisher/package[@version]. Replace
+        # PUBLISHER/PACKAGE with what this repository consumes; a repository may consume
+        # several, so it is the one value we cannot know for you.
+        #
+        # There is no --tenant flag, and none is needed: the publisher IS a domain, so the
+        # coordinate already names the authority to discover and exchange against.
+        run: kan pull PUBLISHER/PACKAGE
+
+      - name: Authorise git for the package plane
+        # Registers kan as a git credential helper, so the push below authenticates with
+        # the exchanged session. There is no `kan publish` — the git protocol IS the
+        # publish interface, and a push CREATES the package if it does not exist yet.
+        #
+        # SCOPED TO THE GIT PLANE HOST, which must be the host the push below targets:
+        # the command writes `credential.https://<host>.helper`, so naming anything else
+        # leaves git with no helper for the push and the publish fails to authenticate.
+        # Scoping also keeps kan out of the checkout credentials entirely.
+        run: kan session install-git-helper git.pkg.kanonak.io
+
+      - name: Publish
+        # Replace PUBLISHER/PACKAGE with the package this repository publishes. It is the one
+        # value we cannot know for you — a repository may hold several.
+        run: |
+          git remote add kanonak https://git.pkg.kanonak.io/PUBLISHER/PACKAGE || true
+          git push kanonak HEAD:refs/heads/main
